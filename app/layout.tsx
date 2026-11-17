@@ -8,7 +8,7 @@ const geistSans = Geist({ variable: "--font-geist-sans", subsets: ["latin"] });
 const geistMono = Geist_Mono({ variable: "--font-geist-mono", subsets: ["latin"] });
 
 export const metadata: Metadata = {
-  title: "Storyline",
+  title: "Thesis",
   description: "Pick a story about the future, see what the market charges for it, and buy the whole basket in one tap.",
 };
 

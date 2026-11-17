@@ -13,7 +13,7 @@ export default function Nav() {
       <div className="nav-in">
         <Link href="/" className="brand">
           <i />
-          Storyline
+          Thesis
         </Link>
         <nav className="nav-links">
           <Link href="/" aria-current={cur("/")}>

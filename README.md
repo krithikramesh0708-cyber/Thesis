@@ -1,4 +1,4 @@
-# Storyline
+# Thesis
 
 Pick a story about the future, see what the market charges for it, and buy the whole basket in one tap.
 

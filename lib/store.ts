@@ -5,7 +5,7 @@ import type { Position } from "./types";
 // Demo mode: everything lives in this browser. No wallet, tokens or orders yet.
 export type Account = { email: string; wallet: string; cash: number; positions: Position[] };
 
-const KEY = "storyline.account.v1";
+const KEY = "thesis.account.v1";
 const listeners = new Set<() => void>();
 let snapshot: Account | null | undefined;
 
