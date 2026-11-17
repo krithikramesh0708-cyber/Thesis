@@ -102,8 +102,8 @@ export default async function StoryPage({ params }: { params: Promise<{ id: stri
                     {h} of {n}
                   </span>
                   <div className="bar">
-                    <b className="safe" style={{ width: `${payout("safe", h, n) * 100}%` }} />
-                    <b className="bold" style={{ width: `${payout("bold", h, n) * 100}%` }} />
+                    <b className="safe" style={{ width: `${payout("safe", h, n, t.attach) * 100}%` }} />
+                    <b className="bold" style={{ width: `${payout("bold", h, n, t.attach) * 100}%` }} />
                   </div>
                   <span style={{ textAlign: "right" }}>{Math.round(t.dist[h] * 100)}%</span>
                 </div>

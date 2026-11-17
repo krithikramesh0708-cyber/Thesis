@@ -177,7 +177,7 @@ function finish(def: Omit<Def, "picks">, legs: Leg[]): Story | null {
   legs.forEach((l) => (l.weight = w));
   const index = legs.reduce((s, l) => s + l.weight * l.price, 0) * 100;
   const buyPrice = legs.reduce((s, l) => s + l.weight * l.buy, 0);
-  return { ...def, legs, index, buyPrice, tranches: priceTranches(legs.map((l) => l.price)) };
+  return { ...def, legs, index, buyPrice, tranches: priceTranches(legs.map((l) => l.price), Math.max(buyPrice - index / 100, 0)) };
 }
 
 async function build(def: Def): Promise<Story | null> {

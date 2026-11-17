@@ -8,7 +8,7 @@ Built for the University Blockchain Conference 2026 hackathon on Gemini Predicti
 
 - **Stories.** Each story is a basket of at least five live Gemini prediction markets that all move on the same idea (Soft Landing, AI Bubble Pops, Cold Snap Out West).
 - **Story Index.** The price of the whole basket, from 0 to 100: the sum of each market's weight times its price. "No" legs use 1 minus the price.
-- **Safe and Bold.** Every basket can be bought whole or split in two. Safe is paid first, up to 30¢ of each $1 unit. Bold gets everything above that. Both are claims on the same pool of contracts.
+- **Safe and Bold.** Every basket can be bought whole or split in two. Safe is paid first, up to a cap set per story. Bold gets everything above that. The cap is chosen so Safe can still gain about 15% in the best case after the spread: on a likely story the cap is higher, so Safe carries enough risk to earn a return. Both are claims on the same pool of contracts.
 
 ## Current state
 

@@ -9,7 +9,7 @@ import { buy, useAccount } from "@/lib/store";
 
 const KINDS: { kind: TrancheKind; label: string; line: string }[] = [
   { kind: "whole", label: "Whole", line: "Pays for every market that hits." },
-  { kind: "safe", label: "Safe", line: "Paid first. Small gain, rarely zero." },
+  { kind: "safe", label: "Safe", line: "Paid first. Smaller gain, last to lose." },
   { kind: "bold", label: "Bold", line: "Paid after Safe. Bigger win, can go to zero." },
 ];
 const CHIPS = [10, 20, 50, 100];
@@ -26,9 +26,12 @@ export default function BuySheet({ story }: { story: Story }) {
   const dollars = parseFloat(amount) || 0;
   const units = q.price > 0 ? dollars / q.price : 0;
   const maxPay = units * q.max;
+  const gain = maxPay - dollars;
+  // A side with no upside at the current spread is not sold.
+  const closed = (k: TrancheKind) => { const x = quote(story, k); return x.price >= x.max - 0.001; };
   const lossChance = kind === "safe" ? story.tranches.safeLoss : kind === "bold" ? story.tranches.boldLoss : story.tranches.dist[0];
   const short = !!account && dollars > account.cash;
-  const bad = dollars < 1 || short;
+  const bad = dollars < 1 || short || closed(kind);
 
   async function confirm() {
     if (bad || busy) return;
@@ -40,7 +43,7 @@ export default function BuySheet({ story }: { story: Story }) {
     if (!ok) return toast.error("That didn't go through. Nothing was charged.");
     setOpen(false);
     toast.success(`Bought ${units.toFixed(1)} units of ${story.name}`, {
-      description: `${KINDS[i].label} side for ${usd(dollars)}. Pays up to ${usd(maxPay)}.`,
+      description: `${KINDS[i].label} side for ${usd(dollars)}. You can get back up to ${usd(maxPay)}.`,
     });
   }
 
@@ -61,7 +64,7 @@ export default function BuySheet({ story }: { story: Story }) {
           <div className="seg" role="tablist" aria-label="Side">
             <div className="seg-row">
               {KINDS.map((k) => (
-                <button key={k.kind} role="tab" aria-selected={k.kind === kind} onClick={() => setKind(k.kind)}>
+                <button key={k.kind} role="tab" aria-selected={k.kind === kind} disabled={closed(k.kind)} onClick={() => setKind(k.kind)}>
                   {k.label}
                 </button>
               ))}
@@ -106,8 +109,15 @@ export default function BuySheet({ story }: { story: Story }) {
             <span className="num">{units.toFixed(1)} units</span>
           </div>
           <div className="kv">
-            <span>Most it can pay</span>
+            <span>Most you can get back</span>
             <span className="num">{usd(maxPay)}</span>
+          </div>
+          <div className="kv">
+            <span>Best-case profit</span>
+            <span className="num" style={{ color: gain > 0 ? "var(--up)" : undefined }}>
+              {gain >= 0 ? "+" : "−"}
+              {usd(Math.abs(gain))}
+            </span>
           </div>
           <div className="kv">
             <span>Chance of losing it all</span>
@@ -123,7 +133,7 @@ export default function BuySheet({ story }: { story: Story }) {
               Sign in to buy
             </Link>
           )}
-          <p className="err">{short ? `You have ${usd(account!.cash)} to spend.` : ""}</p>
+          <p className="err">{closed(kind) ? "This side has no upside at today\u2019s prices." : short ? `You have ${usd(account!.cash)} to spend.` : ""}</p>
         </Drawer.Content>
       </Drawer.Portal>
     </Drawer.Root>
