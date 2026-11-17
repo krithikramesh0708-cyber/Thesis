@@ -1,36 +1,50 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Storyline
 
-## Getting Started
+Pick a story about the future, see what the market charges for it, and buy the whole basket in one tap.
 
-First, run the development server:
+Built for the University Blockchain Conference 2026 hackathon on Gemini Prediction Markets data.
+
+## What it does
+
+- **Stories.** Each story is a basket of at least five live Gemini prediction markets that all move on the same idea (Soft Landing, AI Bubble Pops, Cold Snap Out West).
+- **Story Index.** The price of the whole basket, from 0 to 100: the sum of each market's weight times its price. "No" legs use 1 minus the price.
+- **Safe and Bold.** Every basket can be bought whole or split in two. Safe is paid first, up to 30¢ of each $1 unit. Bold gets everything above that. Both are claims on the same pool of contracts.
+
+## Current state
+
+This is a working demo, not a finished product.
+
+| Part | State |
+|---|---|
+| Market data, index, history chart | Live, from Gemini's public API |
+| Buy, sell, portfolio | Simulated in the browser with practice money |
+| Email sign-in and wallet | Placeholder; no real wallet is created |
+| Story tokens on Solana | Not built |
+| Orders on Gemini | Not built |
+
+## How it works
+
+- `lib/gemini.ts` reads Gemini's public prediction-market endpoints (events by ticker, events by category, hourly candles). No API key. Responses are cached in memory and refreshed in the background.
+- `lib/stories.ts` defines the stories. Hand-written stories pick contracts by label, by closest to 50¢, or by most likely. Weather stories are generated each day from whatever city markets Gemini lists. A story with fewer than five priced legs is hidden.
+- `lib/math.ts` prices the Safe and Bold sides from the chance of each number of legs hitting.
+- `lib/store.ts` keeps the demo account in `localStorage`.
+
+## Assumptions and risks
+
+- **Trust.** In the intended design the app holds the Gemini positions and the story token is a receipt for a share of them. Holders trust the app, not the exchange.
+- **Independence.** Safe and Bold prices treat the legs as independent. Legs in one story tend to move together, so all-or-nothing outcomes are more likely than the model shows.
+- **Thin markets.** When a contract has no two-sided quote, its price falls back to the last trade or the one quoted side and is marked with an asterisk.
+- **History.** The chart is rebuilt from hourly trade prices; the headline index uses live quotes.
+
+## Run it
 
 ```bash
+npm install
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Then open http://localhost:3000.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+## Stack
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
-
-## Learn More
-
-To learn more about Next.js, take a look at the following resources:
-
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
-
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+Next.js (App Router, TypeScript), Vaul for the buy sheet, Sonner for toasts, hand-written CSS and SVG charts.
