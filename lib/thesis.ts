@@ -215,6 +215,8 @@ const NFL_NAMES: Record<string, string> = {
   PHI: "Philadelphia Eagles", PIT: "Pittsburgh Steelers", SF: "San Francisco 49ers", SEA: "Seattle Seahawks", TB: "Tampa Bay Buccaneers",
   TEN: "Tennessee Titans", WAS: "Washington Commanders",
 };
+/** "an L" but "a V": letters whose names start with a vowel sound take "an". */
+const an = (letter: string) => ("AEFHILMNORSX".includes(letter.toUpperCase()) ? "an" : "a");
 const Q = `["'\u201c\u201d\u2018\u2019]?`;
 
 /** A rule on team names, if the view states one: contains, starts with or lacks a letter. */
@@ -229,7 +231,7 @@ function nameRule(text: string) {
     const n = name.toLowerCase();
     return mode === "starts" ? n.startsWith(letter) : mode === "lacks" ? !n.includes(letter) : n.includes(letter);
   };
-  const what = mode === "starts" ? `start with ${letter.toUpperCase()}` : mode === "lacks" ? `have no ${letter.toUpperCase()}` : `have an ${letter.toUpperCase()}`;
+  const what = mode === "starts" ? `start with ${letter.toUpperCase()}` : mode === "lacks" ? `have no ${letter.toUpperCase()}` : `have ${an(letter.toUpperCase())} ${letter.toUpperCase()}`;
   return { letter, mode, lose, test, what };
 }
 
@@ -259,7 +261,7 @@ function withRule(text: string, list: CatalogEntry[], rule: NonNullable<ReturnTy
   const L = rule.letter.toUpperCase();
   const left = picks.length - legs.length;
   return {
-    name: rule.mode === "starts" ? `${L} Teams ${rule.lose ? "Lose" : "Win"}` : rule.mode === "lacks" ? `No-${L} Teams ${rule.lose ? "Lose" : "Win"}` : `Teams With an ${L}`,
+    name: rule.mode === "starts" ? `${L} Teams ${rule.lose ? "Lose" : "Win"}` : rule.mode === "lacks" ? `No-${L} Teams ${rule.lose ? "Lose" : "Win"}` : `Teams With ${an(L)} ${L}`,
     blurb: text.slice(0, 160),
     legs,
     note: [
