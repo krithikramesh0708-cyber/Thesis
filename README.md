@@ -1,90 +1,234 @@
-# Thesis
+<div align="center">
 
-Write what you think will happen. Thesis finds the live Gemini prediction markets that pay if you're right, prices them as one basket, and lets you buy the whole thing in one tap.
+<img src="docs/media/banner.svg" alt="Thesis: turn a view of the future into one trade" width="100%">
 
-Built for the University Blockchain Conference 2026 hackathon on Gemini Prediction Markets data.
+<br>
 
-## What it does
+**Write what you think will happen. Thesis finds the live prediction markets that pay if you're right,<br>prices them as one basket, and lets you buy the whole thing in one tap.**
 
-- **Type a thesis, get a basket.** "AI spending slows and rates stay high" becomes five to eight live markets, each with the side that wins under that view, a weight and a one-line reason. With a Jev key, TypeSafe AI's decision model judges every candidate market against the view and the legs, sides and weights come from its probabilities. With an Anthropic key, Claude picks them from the full catalog. Without either, a keyword matcher does a rougher job and says so.
-- **Stories.** About 70 ready-made baskets are live at a time: economy and commodities, politics, team seasons, this week's game slates in eight leagues, and weather. Game, team, commodity and weather baskets rebuild themselves from whatever Gemini lists.
-- **Build and publish your own.** Search every quotable market, pick sides and weights, see the price update live, and publish. Anyone can buy a published story, and its creator earns 1% of every buy.
-- **Story Index.** The mid price of the whole basket, from 0 to 100: the sum of each market's weight times its mid. "No" legs use 1 minus the price.
-- **Bid and ask.** Buying a unit costs every leg at its ask; selling returns every leg at its bid. Shown for each market and for the basket.
-- **Tiered pools: choose your return, see your odds.** Each story runs a pool. Everyone's money buys the same basket, and the payout goes down a line: Tier 1 (+3%) is paid first, then Tier 2 (+5%), Tier 3 (+10%) and Tier 4 (+25%), and Uncapped takes everything left. If nobody holds Uncapped, the leftover is shared across the tiers. The page shows each tier like an options chain, with the chance of being paid in full and the likely result (the middle outcome) if you joined, both updating as people join.
-- **Buy now.** The whole basket at today's ask, sellable any time at the bid, for people who don't want to wait for a pool.
-- **Correlation-aware odds.** Markets in one story move together, so the pool's odds come from simulating correlated outcomes (a Gaussian copula) instead of assuming independence. Correlations are measured from two weeks of hourly price changes and blended with a prior for the kind of story.
-- **Settlement.** When a held market resolves on Gemini, it counts as $1 or $0. Once every market in a position has resolved, you collect the payout and see which ones hit.
-- **Portfolio.** Account value over time, gain per position, the markets inside each one, and a risk panel: your biggest single exposure, exposure by theme, markets shared across positions, and a story that hedges what you hold.
-- **Alerts and limit orders.** Get told when an index crosses a level, or set aside cash to buy a side only if its price drops to your limit.
-- **Charts and "why it moved".** One day of 5-minute prices, a week of 15-minute or a month of hourly, with each market's contribution to the change and a one-sentence explanation worked out from prices.
-- **Leaderboard.** Biggest risers and fallers this week, community stories ranked by return since launch, and creators ranked by fees earned.
-- **Share cards.** Every story link unfurls as an image with the live index and its markets.
-- **Story tokens on Solana devnet.** Each story side (Whole, Safe, Bold) is its own SPL token. A buy mints tokens to your wallet; a sell burns them.
+<br>
 
-## How a pool works
+<img alt="Next.js 16" src="https://img.shields.io/badge/Next.js-16-000?logo=nextdotjs&logoColor=white">
+<img alt="TypeScript" src="https://img.shields.io/badge/TypeScript-strict-3178c6?logo=typescript&logoColor=white">
+<img alt="Gemini Prediction Markets" src="https://img.shields.io/badge/data-Gemini%20Prediction%20Markets-00dcfa">
+<img alt="Solana devnet" src="https://img.shields.io/badge/tokens-Solana%20devnet-9945ff?logo=solana&logoColor=white">
+<img alt="SQLite" src="https://img.shields.io/badge/accounts-SQLite-003b57?logo=sqlite&logoColor=white">
+<img alt="Tests" src="https://img.shields.io/badge/tests-31%20passing-c8f04a">
 
-1. **It opens** with a lock time everyone can see. Games lock at the first kickoff, weather the evening before the forecast day, markets settling within a week 27 hours before the first one settles, and everything else at Friday noon each week.
-2. **People join a tier.** They can move tiers freely until lock, so there is no advantage to waiting, and withdraw until the last 30 minutes.
-3. **It locks at a random moment in the last 30 minutes.** The random number is fixed when the pool opens and only its SHA-256 hash is shown; it is revealed at lock so anyone can check it. Deposits after the random close are refunded and moves after it are undone. This stops people timing the last move, like a candle auction.
-4. **At lock, all the money buys the basket** at its ask.
-5. **When every market resolves on Gemini,** the pool pays down the line and people collect.
+<br><br>
 
-**Why it balances itself.** Each tier's target return is fixed, but its risk depends on how much money is ahead of it and behind it. A crowded front of the line has little cushion, so its odds fall and Uncapped's expected return rises; a crowded Uncapped makes the capped tiers safer and Uncapped less rewarding. Because every tier's odds are shown live, money moves toward whichever side is the better deal until people settle at the risk level they actually want. Thinly funded tiers are left to depositors to judge; there are no forced limits.
+[**How it works**](#how-it-works) · [**Why correlation matters**](#why-correlation-matters) · [**Tour**](#a-tour) · [**Pools**](#tiered-pools) · [**Under the hood**](#under-the-hood) · [**Run it**](#run-it)
 
-**As derivatives:** a tier is a claim on a slice of the basket's payout. Uncapped is a call option on the pool struck at everything the capped tiers are owed; each capped tier is a capped, senior slice, like a tranche.
+<br>
 
-## Simulated depositors (demo)
+<img src="docs/media/hero.webp" alt="The Thesis home page animating in, then the how-it-works scene playing as you scroll" width="100%">
 
-So pools behave like live ones during the demo, simulated depositors join them over time and are labelled as simulated on every pool. The money they bring is a fifth of the last day's Gemini volume across the basket's markets, between $300 and $8,000. Arrivals bunch toward the lock, as real deposits do. Each one picks a tier from the odds it sees at that moment, by its appetite: cautious ones take the best target with at least a 90% chance of being paid in full, balanced ones the best average return among tiers with at least a 65% chance, and bold ones Uncapped unless it rarely makes a profit. Real deposits sit in the same pool and are paid by the same rules.
+<sub>Built for the University Blockchain Conference 2026 hackathon on Gemini Prediction Markets data.</sub>
 
-## Current state
+</div>
 
-| Part | State |
-|---|---|
-| Market data, index, bid and ask, charts | Live, from Gemini's public API |
-| Settlement | Live: resolved Gemini contracts pay $1 or $0 |
-| Thesis to basket | Jev (TypeSafe AI) or Claude with an API key; keyword fallback without one |
-| Community stories and creator fees | Working; stored on the server in a local file |
-| Tiered pools | Working on the server with practice money: shared pools, live odds, random close, settlement from Gemini results, plus labelled simulated depositors. The Solana vault that will hold the money is not built yet |
-| Accounts | Email and password, scrypt-hashed, with 30-day httpOnly session cookies. Each user's practice account is saved on the server and follows them across devices |
-| Buy now, sell, limit orders, alerts | Practice money, saved to the user's account on the server; orders and alerts run while the app is open |
-| Story tokens | Built on Solana devnet; turned on once the treasury has devnet SOL (see below) |
-| Wallet | A devnet keypair created on the server at sign-up and fixed after that. It's sent to the browser to sign burns, which is fine for devnet only; a real version would use an embedded wallet such as Privy |
-| Orders on Gemini | Not built: buys don't place Gemini orders |
-
-## On chain
-
-- **Cluster:** Solana devnet. **Program:** the standard SPL Token program, `TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA`. There is no custom program.
-- **Treasury:** one key that is mint authority for every story token and pays every fee, so users never need SOL. A sell is a burn signed by the user's wallet with the treasury as fee payer.
-- **Mints** are created the first time each story side is bought. The `/chain` page lists the treasury address, its balance and every mint with explorer links.
-- **Funding:** the devnet RPC faucet is closed, so send devnet SOL to the treasury address shown on `/chain` from faucet.solana.com. Until then, buys still work in the demo and say they weren't minted.
-- The treasury key is read from `SOLANA_TREASURY_SECRET` (a JSON byte array) or created in `.data/solana-treasury.json`, which is not committed.
+<br>
 
 ## How it works
 
-- `lib/gemini.ts` reads Gemini's public prediction-market endpoints (events by ticker, events by category, candles). No API key. Responses are cached in memory and refreshed in the background.
-- `lib/stories.ts` builds the ready-made stories and the history, and quotes the exact contracts a position holds, including settled ones.
-- `lib/catalog.ts` is every quotable market, for search and for the thesis matcher. `lib/thesis.ts` sends the view and the catalog to Claude (`claude-opus-5-5`, structured JSON output, server-side refusal fallback) or falls back to keywords. With a Jev key it uses `lib/jev.ts` instead: one call asks which categories the view touches and whether a ready-made story says it, a second asks of up to 160 candidate markets whether the view makes each resolve Yes, No or neither.
-- `lib/community.ts` stores published stories and creator fees. `lib/leaders.ts` builds the leaderboard.
-- `lib/pool-math.ts` is the tier waterfall, the per-tier odds and the random close. `lib/pools.ts` runs the pools: lock schedule, deposits and moves, commit and reveal, locking and settlement.
-- `lib/math.ts` works out every payout a basket can make and its chance: exact outcomes for independent legs, a deterministic Gaussian-copula simulation for correlated ones. `lib/corr.ts` estimates the correlations.
-- `lib/risk.ts` works out exposure and the hedge suggestion. `lib/solana.ts` and `lib/chain-client.ts` mint and burn story tokens.
-- `lib/store.ts` mirrors the signed-in user's account in the browser and saves every change to `app/api/account` (batched, with a version number so two tabs or devices can't silently overwrite each other; the newer save wins). `lib/auth.ts` and `lib/db.ts` hold users, sessions and accounts in SQLite. A position stores the exact contracts, Safe cap and correlations it was bought with, because stories re-pick their legs over time.
-- `tests/` checks the pricing against brute-force enumeration and closed-form answers, the tier waterfall against worked examples, the random close, the risk maths and the mood reader. Run with `npm test`.
+<table>
+<tr>
+<td width="33%" valign="top">
 
-## Assumptions and risks
+### 01 · Five markets
+Each **story** is a basket of 5 to 8 live Gemini prediction markets that all go your way if you're right. *Green Close*: Bitcoin, Ether, Solana, XRP, Zcash and Hyperliquid all finish above the line today.
 
-- **Fixed targets.** A tier's target return doesn't adjust to its risk. A crowded or poorly placed tier can lose money on average even when it is paid early; the chance of being paid in full falls when that happens, which is the signal to move.
-- **Locked money.** Pool money can't leave between lock and settlement. Game and weather pools settle within days; weekly pools on long stories can hold money for weeks.
-- **Trust.** In the intended design the app holds the Gemini positions and the story token is a receipt for a share of them. Holders trust the app, not the exchange. Today the tokens are receipts for practice-money positions.
-- **Correlation.** Measured correlations on thin markets are noisy, so they are blended with a prior; team baskets assume legs move together strongly. The copula captures how often legs hit together, not every shape of dependence.
-- **Thin markets.** When a contract has no two-sided quote, its mid is the last trade or the one quoted side, the missing side is estimated 5¢ away, and it is marked with an asterisk.
-- **History.** The chart's shape comes from traded prices. Each market's line is shifted by a constant to end at its live mid, so moves are as traded and levels are anchored to now. Contracts that never trade are recorded once a minute while the server runs.
-- **Keyword fallback.** Without an API key the thesis matcher only matches words and guesses one side for every market. Review before publishing.
-- **Storage.** Users, sessions and accounts (`thesis.db`, SQLite built into Node), community stories, recorded prices and token mints all live in `DATA_DIR` (`.data/` by default). It must be on a persistent disk in production.
-- **Trades are trusted from the browser.** The server checks that an account is well formed and never goes below zero cash, but it doesn't re-price each trade. Fine for practice money; before any real money or a user leaderboard, buys and sells should execute on the server.
-- **No password reset or email verification yet.** Both need an email provider.
+</td>
+<td width="33%" valign="top">
+
+### 02 · One price
+The **Story Index** is the price of the whole basket, 0 to 100. Buy every leg at its ask, sell every leg at its bid, any time, as one trade.
+
+</td>
+<td width="33%" valign="top">
+
+### 03 · Your risk
+Take the whole basket, or split it: **Safe** is paid first up to a cap, **Bold** keeps the upside. Or join a **pool** and pick a tier, from +3% paid first to Uncapped.
+
+</td>
+</tr>
+</table>
+
+<img src="docs/media/how.jpg" alt="How it works: five markets, one price, your tier" width="100%">
+
+<br>
+
+## Why correlation matters
+
+<img src="docs/media/correlation.svg" alt="All six coins closing green: 1.7% if you multiply the prices, 17% once correlation is priced" width="100%">
+
+A basket of prediction markets is a parlay, and **parlay legs aren't independent.** When Bitcoin rallies, Ether, Solana and the rest usually rally with it. Multiplying six near-coin-flip prices says "every coin closes green" is a 1.7% shot. Priced with the correlations Thesis measures, it's about **17%, ten times likelier.**
+
+Thesis measures how each pair of markets has moved together over two weeks of hourly prices, blends that with a prior for the kind of story where markets rarely trade, and prices the basket with a **Gaussian copula**: every leg keeps its own market price, and only how often they hit *together* changes. That one number drives the odds you see, the Safe/Bold split, and the pools.
+
+<br>
+
+## A tour
+
+### Live volume, front and centre
+
+Every story shows what's actually trading. The **market pulse** counts every contract traded on Gemini in the last 24 hours, including 5-minute crypto markets and games that already settled, and the most-traded stories sit in a bento up top.
+
+<img src="docs/media/pulse.jpg" alt="Market pulse: dollars traded across every Gemini prediction market in the last 24 hours, split by category" width="100%">
+
+<picture>
+  <source media="(prefers-color-scheme: light)" srcset="docs/media/bento-light.jpg">
+  <img src="docs/media/bento.jpg" alt="Most traded today: a bento of story tiles with market logos, odds strips, the index and a week of prices" width="100%">
+</picture>
+
+### Tiles that tell you everything at a glance
+
+Pictures of the markets inside, today's volume, an **odds strip** with one bar per market filled to its price, the index, today's move, and a week of prices washed across the bottom. Hover and the tile lifts, a spotlight follows your cursor and the markets fan out.
+
+<img src="docs/media/tiles.webp" alt="Hovering across story tiles: lift, spotlight and the market logos fanning out" width="100%">
+
+<img src="docs/media/crypto.jpg" alt="The crypto shelf: Majors Climb, Green Close, Red Close, Green Week and more, scrolling sideways" width="100%">
+
+### Say what happens next
+
+Type a view in plain words. Thesis finds the markets, picks the side of each that wins if you're right, weights them, prices the basket and explains every pick. It uses **Jev** (TypeSafe AI's decision model) or **Claude** when a key is set, exact rules for things like *"every NFL team with an L in its name wins"*, and a keyword matcher otherwise, and it always says which one picked.
+
+<img src="docs/media/thesis.webp" alt="Typing 'Bitcoin keeps going up this week' and getting a priced basket of crypto markets" width="100%">
+
+### Every story, in depth
+
+A live index with 1-day, 1-week and 1-month charts, what moved it, volume, spread and the chance every market hits. Then every market inside with its logo, bid, ask and 24-hour volume, the buy panel, alerts, and the full distribution of how many legs will hit.
+
+<table>
+<tr>
+<td width="50%"><img src="docs/media/story.jpg" alt="Story page: Majors Climb with its live index and chart"></td>
+<td width="50%"><img src="docs/media/story-inside.jpg" alt="What's inside: six live markets with bid, ask and volume, the buy panel and the odds"></td>
+</tr>
+<tr>
+<td width="50%"><img src="docs/media/buy.jpg" alt="The buy sheet: $50 of Majors Climb, units, best case and chance of losing it all"></td>
+<td width="50%"><img src="docs/media/portfolio.jpg" alt="Portfolio: account value over time, positions valued at the live mid, and a risk panel"></td>
+</tr>
+</table>
+
+### Made for your phone too
+
+<div align="center">
+<img src="docs/media/phones.webp" alt="Thesis on a phone: the home page, the most-traded tiles and a story page" width="88%">
+<br><br>
+<img src="docs/media/phone.webp" alt="Scrolling Thesis on a phone" width="300">
+</div>
+
+<br>
+
+## What's inside
+
+| | |
+|---|---|
+| 🧺 **Stories** | 60 to 75 baskets live at a time: economy and commodities, **crypto** (daily, weekly and month-end coin ladders that roll forward on their own), politics, team seasons, this week's games in eight leagues, and weather. Generated baskets rebuild themselves from whatever Gemini lists. |
+| ✍️ **Thesis → basket** | Plain words in, a priced 5 to 8 market basket out, with a side, a weight and a reason for every leg. Jev, Claude, exact name rules or keywords, labelled every time. |
+| 🛠️ **Build and publish** | Search every quotable market, pick sides and weights, watch the price update, publish. Anyone can buy it, and its creator earns 1% of every buy. |
+| 📈 **Index, bid and ask** | The index is each market's weight times its mid. Buying costs every leg at its ask; selling returns every leg at its bid. Shown per market and for the basket. |
+| 🪜 **Safe and Bold** | Split any basket: Safe is paid first up to a cap that's set per story so it keeps a return after the spread; Bold takes the rest. |
+| 🏊 **Tiered pools** | Everyone's money buys one basket and the payout goes down a line of tiers. [How they work ↓](#tiered-pools) |
+| 💵 **Live volume** | 24-hour and all-time volume on every tile, story and market, plus a count of every contract traded on Gemini today. |
+| ✅ **Settlement** | When a held market resolves on Gemini it counts as $1 or $0. When every market in a position has resolved, you collect and see which ones hit. |
+| 🧭 **Portfolio and risk** | Account value over time, gain per position, your biggest single exposure, exposure by theme, overlapping markets, and a story that hedges what you hold. |
+| 🔔 **Alerts and limit orders** | Get told when an index crosses a level, or set cash aside to buy only if the price drops to your limit. |
+| 🏆 **Leaderboards** | This week's biggest risers and fallers, community stories by return since launch, creators by fees earned. |
+| 🖼️ **Share cards** | Every story link unfurls as an image with the live index and its markets. |
+| 🪙 **Story tokens** | Each side (Whole, Safe, Bold) is its own SPL token on Solana devnet: a buy mints, a sell burns. |
+| 🔐 **Accounts** | Email and password, saved on the server, so your practice account follows you to any device. |
+
+<br>
+
+## Tiered pools
+
+Each story runs a pool. Everyone's money buys the same basket, and the payout goes **down a line**: Tier 1 (+3%) is paid first, then Tier 2 (+5%), Tier 3 (+10%) and Tier 4 (+25%), and **Uncapped** takes everything left. The page shows each tier like an options chain, with the chance of being paid in full and the likely result if you joined, both updating live as people join.
+
+1. **It opens** with a lock time everyone can see. Games lock at the first kickoff, weather the evening before the forecast day, markets settling within a week 27 hours before the first one settles, everything else at Friday noon.
+2. **People join a tier.** Move tiers freely until lock, so there's no advantage to waiting; withdraw until the last 30 minutes.
+3. **It locks at a random moment in the last 30 minutes.** The random number is fixed when the pool opens and only its SHA-256 hash is shown; it's revealed at lock so anyone can check it. Deposits after the random close are refunded and moves are undone, like a candle auction.
+4. **At lock, all the money buys the basket** at its ask.
+5. **When every market resolves on Gemini,** the pool pays down the line and people collect.
+
+> **Why it balances itself.** Each tier's target is fixed, but its risk depends on how much money sits ahead of it and behind it. A crowded front of the line has little cushion, so its odds fall and Uncapped's expected return rises; a crowded Uncapped makes the capped tiers safer. Every tier's odds are live, so money flows toward the better deal until people settle at the risk they actually want.
+>
+> **As derivatives:** a tier is a capped, senior slice of the basket's payout, like a tranche. Uncapped is a call option on the pool, struck at everything the capped tiers are owed.
+
+<details>
+<summary><b>Simulated depositors in the demo</b></summary>
+<br>
+
+So pools behave like live ones during the demo, simulated depositors join over time and are **labelled as simulated on every pool**. The money they bring is a fifth of the last day's Gemini volume across the basket's markets, between $300 and $8,000, and arrivals bunch toward the lock as real deposits do. Each picks a tier from the odds it sees at that moment: cautious ones take the best target with at least a 90% chance of being paid in full, balanced ones the best average return among tiers with at least 65%, bold ones Uncapped unless it rarely profits. Real deposits sit in the same pool and are paid by the same rules.
+
+</details>
+
+<br>
+
+## Under the hood
+
+```mermaid
+flowchart LR
+  G[("Gemini<br/>prediction markets<br/>public API")] -->|events, books, candles| C["lib/gemini.ts<br/>cache + background refresh"]
+  C --> S["lib/stories.ts<br/>build stories"]
+  C --> V["Exchange volume<br/>open + settled markets"]
+  C --> K["lib/catalog.ts<br/>every quotable contract"]
+  S --> R["lib/corr.ts<br/>measured correlations"]
+  R --> M["lib/math.ts<br/>copula pricing, Safe / Bold"]
+  M --> UI["Next.js app<br/>stories, tiles, charts"]
+  K --> T["lib/thesis.ts<br/>Jev · Claude · rules · keywords"]
+  T --> M
+  M --> P["lib/pools.ts<br/>tiers, random close, settlement"]
+  UI <--> A["lib/auth.ts + SQLite<br/>accounts and sessions"]
+  UI --> SOL[("Solana devnet<br/>story tokens")]
+```
+
+| Area | What it does |
+|---|---|
+| `lib/gemini.ts` | Reads Gemini's public endpoints (events by ticker and category, candles); no key. Caches in memory and refreshes in the background so a slow response never holds up a page. Counts whole-exchange volume, including settled markets fetched per category and per series, on its own request lane. |
+| `lib/stories.ts` | Builds the ready-made stories: fixed baskets plus generated commodity, crypto, sports slate, team and weather ones. Crypto stories pick each coin's contract closest to 50¢ and roll to the next settle date 20 minutes before expiry. |
+| `lib/math.ts` · `lib/corr.ts` | Every payout a basket can make and its chance: exact for independent legs, a deterministic Gaussian-copula simulation for correlated ones. Correlations come from two weeks of hourly moves, trusted in proportion to how often both legs traded. |
+| `lib/thesis.ts` · `lib/jev.ts` | Thesis matching. Jev gets two calls (which categories and stories fit, then Yes / No / neither for up to 160 markets); Claude gets the catalog with structured output; exact rules handle team-name theses; keywords are the fallback. |
+| `lib/pool-math.ts` · `lib/pools.ts` | The tier waterfall, per-tier odds, commit-and-reveal random close, locking and settlement. |
+| `lib/risk.ts` | Exposure by market and theme, overlaps, and the hedge suggestion. |
+| `lib/auth.ts` · `lib/db.ts` | Users, sessions and accounts in SQLite (built into Node). scrypt password hashes, 30-day httpOnly cookies with only their hash stored, login rate limits, versioned account saves. |
+| `lib/solana.ts` · `lib/chain-client.ts` | Mint and burn SPL story tokens on devnet; the treasury pays every fee so users never need SOL. |
+
+<details>
+<summary><b>On chain</b></summary>
+<br>
+
+- **Cluster:** Solana devnet. **Program:** the standard SPL Token program, `TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA`. No custom program.
+- **Treasury:** one key that's mint authority for every story token and pays every fee. A sell is a burn signed by the user's wallet with the treasury as fee payer.
+- **Mints** are created the first time each story side is bought. The `/chain` page lists the treasury, its balance and every mint with explorer links.
+- **Funding:** the devnet RPC faucet is closed, so send devnet SOL to the treasury address on `/chain` from faucet.solana.com. Until then, buys still work and say they weren't minted.
+- The treasury key comes from `SOLANA_TREASURY_SECRET` (a JSON byte array) or is created in `.data/solana-treasury.json`, which is never committed.
+
+</details>
+
+<details>
+<summary><b>Project layout</b></summary>
+<br>
+
+```
+app/
+  page.tsx               home: hero, how it works, pulse, most traded, shelves
+  s/[id]/                story page and its share image
+  thesis/  build/        thesis to basket, and the story builder
+  portfolio/  leaders/   your account, and the leaderboards
+  chain/  signin/        story tokens, and accounts
+  api/                   stories, history, marks, volume, thesis, pools,
+                         community, chain, auth, account, health
+components/              tiles, shelves, charts, buy sheet, pool panel, scroll scenes
+lib/                     data, pricing, stories, thesis, pools, risk, auth, chain
+tests/                   pricing, pools, risk, mood and password tests
+docs/media/              everything in this README
+Dockerfile               one container, SQLite on a /data volume
+```
+
+</details>
+
+<br>
 
 ## Run it
 
@@ -93,21 +237,77 @@ npm install
 npm run dev
 ```
 
-Then open http://localhost:3000.
+Open http://localhost:3000, create an account, and you get $1,000 of practice money.
+
+```bash
+npm test
+```
+
+31 tests check the pricing against brute-force enumeration and closed-form answers, the pool waterfall against worked examples, the random close, the risk maths, the mood reader and password hashing.
+
+### Environment
+
+All optional. Market data needs no key.
+
+| Variable | For |
+|---|---|
+| `AIMLAPI_KEY` | Jev thesis matching through AI/ML API (`TYPESAFE_API_KEY` for TypeSafe's own endpoint; `JEV_URL`, `JEV_MODEL` to override) |
+| `ANTHROPIC_API_KEY` | Claude thesis matching |
+| `SOLANA_TREASURY_SECRET`, `SOLANA_RPC_URL` | Devnet story tokens |
+| `DATA_DIR` | Where the database and data files live (default `.data/`) |
 
 ### Deploy
 
-Thesis is one Node server plus a SQLite file, so it needs a host that runs a long-lived container with a persistent disk: Railway, Fly.io, Render or any VPS. Serverless hosts such as Vercel don't keep a disk, so accounts would be lost.
+Thesis is one Node server plus a SQLite file, so it wants a host with a long-lived container and a persistent disk: **Railway, Fly.io, Render** or any VPS. Serverless hosts like Vercel don't keep a disk, so accounts would be lost.
 
 ```bash
 docker build -t thesis .
 docker run -p 3000:3000 -v thesis-data:/data thesis
 ```
 
-On a host, deploy the Dockerfile, mount a volume at `/data`, and serve it over HTTPS (session cookies are `Secure` in production). The image has a health check at `/api/health`. Back up `/data/thesis.db` to keep accounts safe.
+On a host: deploy the Dockerfile, mount a volume at `/data`, and serve over HTTPS (session cookies are `Secure` in production). The image has a health check at `/api/health`. Back up `/data/thesis.db`.
 
-Optional environment variables: `AIMLAPI_KEY` for Jev thesis matching through AI/ML API (or `TYPESAFE_API_KEY` for TypeSafe's own endpoint, with `JEV_URL` and `JEV_MODEL` to override the endpoint and model), `ANTHROPIC_API_KEY` for Claude thesis matching, `SOLANA_TREASURY_SECRET` and `SOLANA_RPC_URL` for devnet tokens.
+<br>
+
+## Where it stands
+
+| Part | State |
+|---|---|
+| Market data, index, bid and ask, charts, volume | ✅ Live from Gemini's public API |
+| Settlement | ✅ Resolved Gemini contracts pay $1 or $0 |
+| Thesis to basket | ✅ Jev or Claude with a key; exact rules and keywords without |
+| Community stories and creator fees | ✅ Working, stored on the server |
+| Tiered pools | ✅ Working with practice money, plus labelled simulated depositors · 🔜 Solana vault to hold real money |
+| Accounts | ✅ Email and password, saved on the server · 🔜 password reset and email verification |
+| Buy, sell, limit orders, alerts | ✅ Practice money · 🔜 trades executed and re-priced on the server |
+| Story tokens | ✅ Built on Solana devnet, on once the treasury has devnet SOL |
+| Orders on Gemini | 🔜 Not built: buys don't place Gemini orders yet |
+
+<details>
+<summary><b>Assumptions and risks</b></summary>
+<br>
+
+- **Fixed targets.** A tier's target doesn't adjust to its risk. A crowded or badly placed tier can lose money on average even when paid early; its chance of being paid in full falls when that happens, which is the signal to move.
+- **Locked money.** Pool money can't leave between lock and settlement. Game and weather pools settle within days; weekly pools on long stories can hold money for weeks.
+- **Trust.** In the intended design the app holds the Gemini positions and the story token is a receipt for a share of them. Today the tokens are receipts for practice-money positions.
+- **Correlation.** Measured correlations on thin markets are noisy, so they're blended with a prior. The copula captures how often legs hit together, not every shape of dependence.
+- **Thin markets.** With no two-sided quote, a contract's mid is the last trade or the one quoted side, the missing side is estimated 5¢ away, and it's marked with an asterisk.
+- **History.** Chart shapes come from traded prices, each market's line shifted to end at its live mid. Contracts that never trade are recorded once a minute while the server runs.
+- **Matching.** Without a Jev or Anthropic key, the thesis matcher only matches words (plus exact NFL name rules). Review before publishing.
+- **Trades are trusted from the browser.** The server checks every account is well formed and never below zero cash, but doesn't re-price each trade. Fine for practice money; buys and sells should move to the server before real money or a user leaderboard.
+- **Storage.** Everything lives in `DATA_DIR`, which must be on a persistent disk in production.
+
+</details>
+
+<br>
 
 ## Stack
 
-Next.js (App Router, TypeScript), the Anthropic TypeScript SDK, `@solana/web3.js` and `@solana/spl-token`, Zod, Vaul for the buy sheet, Sonner for toasts, hand-written CSS and SVG charts.
+Next.js 16 (App Router, TypeScript) · SQLite via `node:sqlite` · Gemini Prediction Markets API · Jev (TypeSafe AI) and the Anthropic TypeScript SDK · `@solana/web3.js` and `@solana/spl-token` · Zod · Vaul · Sonner · hand-written CSS and SVG charts, no UI kit.
+
+<div align="center">
+<br>
+<img src="docs/media/hero.jpg" alt="Thesis" width="100%">
+<br><br>
+<sub>Practice money only. Thesis is a hackathon demo and doesn't take deposits.</sub>
+</div>
