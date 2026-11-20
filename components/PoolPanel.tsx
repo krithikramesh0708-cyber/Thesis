@@ -1,6 +1,6 @@
 "use client";
 import Link from "next/link";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { usd } from "@/lib/math";
 import { joinPool, poolReturn, setPoolTier, useAccount, walletKeypair } from "@/lib/store";
@@ -18,6 +18,13 @@ export default function PoolPanel({ storyId, storyName }: { storyId: string; sto
   const [amount, setAmount] = useState(25);
   const [busy, setBusy] = useState<string | null>(null);
   const { pool, reload } = usePool(storyId, amount);
+  // Demo settlement: which markets hit. Starts at each market's favourite.
+  const [picks, setPicks] = useState<Record<string, boolean>>({});
+  const legKey = pool?.legs.map((l) => l.symbol).join("|") ?? "";
+  useEffect(() => {
+    if (pool?.legs.length) setPicks(Object.fromEntries(pool.legs.map((l) => [l.symbol, l.price >= 0.5])));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [legKey]);
 
   if (pool === undefined) return <section className="panel pool"><p className="sub">Loading the pool</p></section>;
   if (pool === null)
@@ -80,6 +87,39 @@ export default function PoolPanel({ storyId, storyName }: { storyId: string; sto
     reload();
   }
 
+  async function settleNow(draw: boolean) {
+    if (busy) return;
+    setBusy("settle");
+    const out = await post({ action: "demo-settle", hits: draw ? null : picks });
+    setBusy(null);
+    if (!out.ok) return toast.error(out.error ?? "Couldn't settle it.");
+    await reload();
+    toast.success("Settled", { description: "The basket paid out down the tiers. Collect your share below." });
+  }
+
+  async function runAgain() {
+    setBusy("again");
+    const out = await post({ action: "demo-reopen" });
+    setBusy(null);
+    if (!out.ok) return toast.error(out.error ?? "Couldn't open a new pool.");
+    reload();
+  }
+
+  /** Pay this pool's settled deposits into cash, once. */
+  function collect() {
+    let got = 0;
+    for (const d of mine) if (d.payout != null && poolReturn(d.id, d.payout, "collected")) got += d.payout;
+    if (got) toast.success(`Collected ${usd(got)}`, { description: `From ${storyName}'s pool.` });
+  }
+  const uncollected = mine.filter((d) => d.payout != null && account?.pools?.some((h) => h.depositId === d.id && !h.done));
+  const toCollect = uncollected.reduce((x, d) => x + (d.payout ?? 0), 0);
+
+  const wsum = pool.legs.reduce((x, l) => x + l.weight, 0) || 1;
+  const hitCount = pool.legs.filter((l) => picks[l.symbol]).length;
+  const perUnit = pool.legs.reduce((x, l) => x + (picks[l.symbol] ? l.weight / wsum : 0), 0);
+  const settledHits = pool.outcome?.filter((o) => o.hit).length ?? Object.values(pool.hits ?? {}).filter(Boolean).length;
+  const settledOf = pool.outcome?.length ?? Object.keys(pool.hits ?? {}).length;
+
   const byTier = pool.rows
     .map((r) => ({ id: r.id, name: r.name, amount: mine.filter((d) => d.tier === r.id).reduce((s, d) => s + d.amount, 0), payout: mine.filter((d) => d.tier === r.id).reduce((s, d) => s + (d.payout ?? 0), 0) }))
     .filter((g) => g.amount > 0);
@@ -108,7 +148,10 @@ export default function PoolPanel({ storyId, storyName }: { storyId: string; sto
             </>
           ) : pool.status === "settled" ? (
             <>
-              <b>Settled</b>
+              <b>
+                Settled · {settledHits} of {settledOf} hit
+                {pool.demo && <span className="demo-tag">Demo result</span>}
+              </b>
               <span>The basket paid {usd(pool.payoutPerUnit ?? 0)} per unit</span>
             </>
           ) : (
@@ -145,7 +188,7 @@ export default function PoolPanel({ storyId, storyName }: { storyId: string; sto
               <th className="r">Paid</th>
               <th className="r">In pool</th>
               <th className="r">{open ? "If you join: paid in full" : "Paid in full"}</th>
-              <th className="r">Likely result</th>
+              <th className="r">{pool.status === "settled" ? "Paid out" : "Likely result"}</th>
               {open && <th />}
             </tr>
           </thead>
@@ -162,11 +205,23 @@ export default function PoolPanel({ storyId, storyName }: { storyId: string; sto
                   <td className="r">{r.target == null ? "All leftover" : `+${Math.round(r.target * 100)}%`}</td>
                   <td className="r muted">{r.target == null ? "Last" : ["1st", "2nd", "3rd", "4th"][i]}</td>
                   <td className="r">{usd(r.inPool)}</td>
-                  <td className="r">
-                    {r.stat ? pct(r.stat.chanceFull) : "–"}
-                    {r.target == null && r.stat && <span className="cell-note">of a profit</span>}
-                  </td>
-                  <td className={`r ${r.stat ? (r.stat.likely >= 0 ? "up" : "down") : ""}`}>{r.stat ? ret(r.stat.likely) : "–"}</td>
+                  {pool.status === "settled" ? (
+                    <td className="r">
+                      {!r.inPool ? "–" : r.target == null ? ((r.paid ?? 0) > r.inPool ? "Profit" : "No profit") : (r.paid ?? 0) >= r.inPool * (1 + r.target) - 0.005 ? "Yes" : (r.paid ?? 0) > 0 ? "Partly" : "No"}
+                    </td>
+                  ) : (
+                    <td className="r">
+                      {r.stat ? pct(r.stat.chanceFull) : "–"}
+                      {r.target == null && r.stat && <span className="cell-note">of a profit</span>}
+                    </td>
+                  )}
+                  {pool.status === "settled" ? (
+                    <td className={`r ${r.inPool ? ((r.paid ?? 0) >= r.inPool ? "up" : "down") : ""}`}>
+                      {r.inPool ? `${usd(r.paid ?? 0)} · ${ret((r.paid ?? 0) / r.inPool - 1)}` : "–"}
+                    </td>
+                  ) : (
+                    <td className={`r ${r.stat ? (r.stat.likely >= 0 ? "up" : "down") : ""}`}>{r.stat ? ret(r.stat.likely) : "–"}</td>
+                  )}
                   {open && (
                     <td className="r">
                       {account ? (
@@ -187,6 +242,55 @@ export default function PoolPanel({ storyId, storyName }: { storyId: string; sto
         </table>
       </div>
       {short && <p className="err" style={{ textAlign: "left" }}>You have {usd(account!.cash)} to spend.</p>}
+
+      {pool.status === "settled" && pool.outcome && (
+        <div className="pool-outcome">
+          {pool.outcome.map((o) => (
+            <span key={o.symbol} className={o.hit ? "hit" : "miss"}>
+              <i>{o.hit ? "✓" : "✕"}</i>
+              <span className="leg-txt">
+                {o.side === "no" ? "No · " : ""}
+                {/^(yes|no)$/i.test(o.label) ? o.eventTitle : o.label}
+                {!/^(yes|no)$/i.test(o.label) && <small>{o.eventTitle}</small>}
+              </span>
+            </span>
+          ))}
+        </div>
+      )}
+
+      {(open || pool.status === "locked") && pool.demoAllowed && pool.legs.length > 0 && (
+        <details className="pool-demo">
+          <summary>
+            <b>Settle it now</b> <span className="demo-tag">Demo</span>
+            <span className="muted"> Pick which markets hit and pay the pool out, instead of waiting for Gemini.</span>
+          </summary>
+          <div className="pool-demo-legs">
+            {pool.legs.map((l) => (
+              <button key={l.symbol} type="button" className={picks[l.symbol] ? "hit" : "miss"} aria-pressed={!!picks[l.symbol]} onClick={() => setPicks((p) => ({ ...p, [l.symbol]: !p[l.symbol] }))}>
+                <i>{picks[l.symbol] ? "✓" : "✕"}</i>
+                <span className="leg-txt">
+                  {l.side === "no" ? "No · " : ""}
+                  {/^(yes|no)$/i.test(l.label) ? l.eventTitle : l.label}
+                  {!/^(yes|no)$/i.test(l.label) && <small>{l.eventTitle}</small>}
+                </span>
+                <em className="num">{Math.round(l.price * 100)}¢</em>
+              </button>
+            ))}
+          </div>
+          <div className="pool-demo-go">
+            <span className="num">
+              {hitCount} of {pool.legs.length} hit · pays {usd(perUnit)} per unit
+            </span>
+            <button className="btn sm" disabled={!!busy} data-busy={busy === "settle"} onClick={() => settleNow(false)}>
+              <span className="btn-label">Settle with these results</span>
+            </button>
+            <button className="btn sm ghost" disabled={!!busy} onClick={() => settleNow(true)}>
+              Draw from the odds
+            </button>
+          </div>
+          <p className="note">{open ? "Locks the pool now at today's ask, then pays it out down the tiers. " : ""}Marked as a demo result everywhere; real pools settle from Gemini&apos;s results.</p>
+        </details>
+      )}
 
       {mine.length > 0 && (
         <div className="pool-mine">
@@ -212,14 +316,25 @@ export default function PoolPanel({ storyId, storyName }: { storyId: string; sto
                     </button>
                   )}
                 </span>
-              ) : (
+              ) : pool.status === "settled" ? null : (
                 <Link className="linkish" href="/portfolio">
                   In your portfolio
                 </Link>
               )}
             </div>
           ))}
+          {pool.status === "settled" && toCollect > 0 && (
+            <button className="btn wide" onClick={collect}>
+              Collect {usd(toCollect)}
+            </button>
+          )}
         </div>
+      )}
+
+      {pool.status === "settled" && pool.demo && pool.demoAllowed && (
+        <button className="btn ghost sm pool-again" disabled={!!busy} onClick={runAgain}>
+          Open a fresh pool and run it again
+        </button>
       )}
 
       <p className="note">

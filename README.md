@@ -151,6 +151,8 @@ Each story runs a pool. Everyone's money buys the same basket, and the payout go
 4. **At lock, all the money buys the basket** at its ask.
 5. **When every market resolves on Gemini,** the pool pays down the line and people collect.
 
+**Settle it now (demo).** Waiting days for markets to resolve doesn't fit a demo, so the pool panel has a *Settle it now* control: pick which markets hit (or draw a result from the live, correlated odds), and the pool locks at today's ask and pays down the tiers through the same waterfall, with a Collect button and a one-click fresh pool to run it again. Results settled this way are marked **Demo result** everywhere; it's off in production unless `DEMO_MODE=1`.
+
 > **Why it balances itself.** Each tier's target is fixed, but its risk depends on how much money sits ahead of it and behind it. A crowded front of the line has little cushion, so its odds fall and Uncapped's expected return rises; a crowded Uncapped makes the capped tiers safer. Every tier's odds are live, so money flows toward the better deal until people settle at the risk they actually want.
 >
 > **As derivatives:** a tier is a capped, senior slice of the basket's payout, like a tranche. Uncapped is a call option on the pool, struck at everything the capped tiers are owed.
@@ -255,6 +257,7 @@ All optional. Market data needs no key.
 | `ANTHROPIC_API_KEY` | Claude thesis matching |
 | `SOLANA_TREASURY_SECRET`, `SOLANA_RPC_URL` | Devnet story tokens |
 | `DATA_DIR` | Where the database and data files live (default `.data/`) |
+| `DEMO_MODE=1` | Turns on the pool panel's "Settle it now" control in production (it's always on in development) |
 
 ### Deploy
 
@@ -280,7 +283,7 @@ On a host: deploy the Dockerfile, mount a volume at `/data`, and serve over HTTP
 | Tiered pools | ✅ Working with practice money, plus labelled simulated depositors · 🔜 Solana vault to hold real money |
 | Accounts | ✅ Email and password, saved on the server · 🔜 password reset and email verification |
 | Buy, sell, limit orders, alerts | ✅ Practice money · 🔜 trades executed and re-priced on the server |
-| Story tokens | ✅ Built on Solana devnet, on once the treasury has devnet SOL |
+| Story tokens | ✅ Live on Solana devnet: the treasury is funded and buys mint SPL tokens to the buyer's wallet |
 | Orders on Gemini | 🔜 Not built: buys don't place Gemini orders yet |
 
 <details>

@@ -3,6 +3,7 @@ import { DATA_DIR } from "./data-dir";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { priceLegs } from "./community";
+import { outcomes } from "./math";
 import { getEvent } from "./gemini";
 import { LOCK_WINDOW, TIERS, chooseTier, emptyTotals, lockMoment, tierStat, waterfall, type Appetite, type TierId, type TierStat, type Totals } from "./pool-math";
 import { getStory, markLeg, priorOf } from "./stories";
@@ -50,6 +51,11 @@ export type Pool = {
   hits?: Record<string, boolean>;
   settledAt?: number;
   createdAt?: number;
+  /** Settled by the demo control rather than by Gemini results, and the pool that replaced it. */
+  demo?: boolean;
+  next?: string;
+  /** Each market and whether it hit, kept at settlement so the result can be shown. */
+  outcome?: { symbol: string; label: string; eventTitle: string; side: "yes" | "no"; hit: boolean }[];
   /** Simulated depositors: when each arrives, how much, and how much risk it likes. */
   sim?: { v: 2; basis: number; schedule: { t: number; amount: number; appetite: Appetite }[]; added: number };
 };
@@ -153,7 +159,9 @@ export async function poolFor(storyId: string) {
   const lockAt = scheduleLock(story);
   if (!lockAt) return null;
   const id = `${story.id}_${lockAt}`;
-  const have = book()[id];
+  let have = book()[id];
+  // A pool settled in demo mode may have been replaced by a fresh one: follow it.
+  while (have?.next && book()[have.next]) have = book()[have.next];
   if (have) {
     // Until someone joins, keep the basket in step with the story.
     if (!have.events.length) have.legs = story.legs.map((l) => ({ eventTicker: l.eventTicker, symbol: l.symbol, side: l.side, weight: l.weight }));
@@ -333,6 +341,78 @@ export function keepAdvancing() {
   g.__poolTimer.unref?.();
 }
 
+// ---------- Demo settlement ----------
+
+/** Settling on demand is for demos: on everywhere but production, where DEMO_MODE=1 turns it on. */
+export const demoAllowed = () => process.env.NODE_ENV !== "production" || process.env.DEMO_MODE === "1";
+
+/**
+ * Settle a pool now instead of waiting for Gemini: lock it if it's still open, take the result
+ * given (which markets hit) or draw one from the live, correlated odds, and pay down the tiers
+ * exactly as a real settlement would. The pool is marked as a demo result everywhere it shows.
+ */
+export async function demoSettle(pool: Pool, given?: Record<string, boolean> | null) {
+  if (!demoAllowed()) return { error: "Settling on demand is turned off on this server." };
+  if (pool.status === "settled") return { error: "This pool has already settled." };
+  if (pool.status === "void" || pool.status === "empty") return { error: "This pool has closed." };
+  const priced = await priceLegs(pool.legs, { id: pool.id, name: pool.storyName, blurb: "" }, undefined, pool.prior).catch(() => null);
+  if (pool.status === "open") {
+    const now = Date.now();
+    const { totals } = replay(pool, now);
+    const total = Object.values(totals).reduce((x, y) => x + y, 0);
+    if (total <= 0) return { error: "Nobody is in this pool yet. Join a tier first." };
+    if (!priced) return { error: "The markets can't be priced right now, so the pool can't lock." };
+    pool.lockedAt = now;
+    pool.ask = priced.buyPrice;
+    pool.units = total / priced.buyPrice;
+    pool.final = totals;
+    pool.status = "locked";
+  }
+  let hits = given ?? null;
+  if (!hits) {
+    // One draw from the same correlated model that prices the pool.
+    const probs = pool.legs.map((l) => priced?.legs.find((x) => x.symbol === l.symbol)?.price ?? 0.5);
+    const corr = priced && priced.legs.length === pool.legs.length ? priced.tranches.corr : null;
+    const o = outcomes(probs, corr);
+    let r = Math.random();
+    let mask = o.length - 1;
+    for (let m = 0; m < o.length; m++) {
+      r -= o[m];
+      if (r <= 0) {
+        mask = m;
+        break;
+      }
+    }
+    hits = Object.fromEntries(pool.legs.map((l, i) => [l.symbol, !!((mask >> i) & 1)]));
+  }
+  const total = pool.legs.reduce((x, l) => x + l.weight, 0) || 1;
+  pool.hits = Object.fromEntries(pool.legs.map((l) => [l.symbol, !!hits![l.symbol]]));
+  pool.payoutPerUnit = pool.legs.reduce((x, l) => x + (l.weight / total) * (pool.hits![l.symbol] ? 1 : 0), 0);
+  pool.outcome = pool.legs.map((l) => {
+    const p = priced?.legs.find((x) => x.symbol === l.symbol);
+    return { symbol: l.symbol, label: p?.label ?? l.symbol, eventTitle: p?.eventTitle ?? l.eventTicker, side: l.side, hit: pool.hits![l.symbol] };
+  });
+  pool.settledAt = Date.now();
+  pool.status = "settled";
+  pool.demo = true;
+  save();
+  return { ok: true };
+}
+
+/** After a demo settlement, open a fresh pool for the same story so it can be run again. */
+export function demoReopen(pool: Pool) {
+  if (!demoAllowed()) return { error: "Settling on demand is turned off on this server." };
+  if (!pool.demo || pool.status !== "settled") return { error: "Only a pool settled in demo mode can be run again." };
+  if (pool.next && book()[pool.next]) return { id: pool.next };
+  const seed = randomBytes(32).toString("hex");
+  const id = `${pool.id.split("~")[0]}~${Date.now().toString(36)}`;
+  const lockAt = Math.max(pool.lockAt, Date.now() + MIN_LEAD);
+  book()[id] = { id, storyId: pool.storyId, storyName: pool.storyName, legs: pool.legs, prior: pool.prior, lockAt, commit: sha(`${id}:${seed}`), seed, events: [], status: "open", createdAt: Date.now() };
+  pool.next = id;
+  save();
+  return { id };
+}
+
 // ---------- What the page shows ----------
 
 export async function view(pool: Pool, account?: string, amount = 20) {
@@ -357,13 +437,14 @@ export async function view(pool: Pool, account?: string, amount = 20) {
       units = Object.values(tot).reduce((s, x) => s + x, 0) / ask;
     }
     const stat = levels.length && tot[t.id] > 0 ? tierStat(t.id, tot, units, levels) : null;
-    return { ...t, inPool: totals[t.id], stat };
+    return { ...t, inPool: totals[t.id], stat, paid: null as number | null };
   });
 
   let payouts: Record<string, number> = {};
   if (pool.status === "settled") {
     const paid = waterfall(pool.final!, pool.units! * pool.payoutPerUnit!);
     for (const d of deposits) if (d.status === "in") payouts[d.id] = (paid[d.tier] * d.amount) / (pool.final![d.tier] || 1);
+    for (const r of rows) r.paid = paid[r.id];
   }
   if (pool.status === "void") payouts = Object.fromEntries(deposits.filter((d) => d.status === "in").map((d) => [d.id, d.amount]));
 
@@ -382,6 +463,9 @@ export async function view(pool: Pool, account?: string, amount = 20) {
     units: pool.units ?? null,
     payoutPerUnit: pool.payoutPerUnit ?? null,
     hits: pool.hits ?? null,
+    outcome: pool.outcome ?? null,
+    demo: !!pool.demo,
+    demoAllowed: demoAllowed(),
     total: Object.values(totals).reduce((s, x) => s + x, 0),
     people: new Set(deposits.filter((d) => d.status === "in" && !d.sim).map((d) => d.account)).size,
     simulated: deposits.filter((d) => d.status === "in" && d.sim).length,
